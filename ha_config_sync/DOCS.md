@@ -5,7 +5,8 @@ This is a **public Home Assistant add-on repository**. The add-on backs up Home 
 ## Architecture
 
 - **Home Assistant configuration source:** `/homeassistant`
-- **Git metadata and diagnostics:** `/data`
+- **Git metadata, index, and snapshots:** ephemeral `/tmp/ha-config-sync-git`
+- **Diagnostics and status:** persistent `/data`
 - **Web UI:** status, active rule preview, logs, cache reset, and repository link
 - **Optional all app configurations:** dynamically discovered when explicitly enabled
 
@@ -85,7 +86,9 @@ Open **HA Config Sync → Open Web UI** for:
 
 **Clear sync debug log** clears the persistent sync diagnostic log.
 
-**Clear local Git cache** first runs Git garbage collection in the isolated local Git metadata store, then removes the add-on’s local Git metadata, index, and transient snapshots from `/data`. It does not change `/homeassistant` or the remote GitHub repository. Locally created commits that have not been pushed are discarded.
+Local Git metadata, the index, and temporary snapshots are stored ephemerally under `/tmp/ha-config-sync-git` and are rebuilt after each add-on start. They are not persisted in Home Assistant system backups.
+
+**Clear local Git cache** removes the current ephemeral Git runtime data. It does not change `/homeassistant` or the remote GitHub repository. Locally created commits that have not been pushed are discarded.
 
 ## Changelog
 

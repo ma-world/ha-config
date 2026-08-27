@@ -16,7 +16,8 @@ STATUS_FILE = Path("/data/sync-status.json")
 WEB_DEBUG_LOG = Path("/data/web-editor-debug.log")
 SYNC_DEBUG_LOG = Path("/data/sync-debug.log")
 OPTIONS_FILE = Path("/data/options.json")
-GIT_METADATA_DIR = Path("/data/git")
+GIT_RUNTIME_DIR = Path("/tmp/ha-config-sync-git")
+GIT_METADATA_DIR = GIT_RUNTIME_DIR / "git"
 ADDON_VERSION = os.getenv("ADDON_VERSION", "unknown")
 PROJECT_URL = "https://github.com/ma-world/ha-config"
 DEFAULT_RULES = """# Runtime and generated Home Assistant data
@@ -111,7 +112,7 @@ PAGE = """<!doctype html>
   </form>
   <section class="logs">
     <h2>Diagnostics</h2>
-    <p>These are selected diagnostic logs from the add-on’s persistent <code>/data</code> directory. Git metadata is never exposed here.</p>
+    <p>These are selected diagnostic logs from the add-on’s persistent <code>/data</code> directory. Local Git metadata is stored ephemerally under <code>/tmp/ha-config-sync-git</code> and is never exposed here.</p>
     <div class="log-links">
       <a class="log-link" href="./sync-log">View sync debug log</a>
       <a class="log-link" href="./sync-log?download=1">Download sync debug log</a>
@@ -387,17 +388,10 @@ class Handler(BaseHTTPRequestHandler):
                     debug_log(f"local Git garbage collection failed: {error}")
             try:
                 import shutil
-                shutil.rmtree(GIT_METADATA_DIR)
+                shutil.rmtree(GIT_RUNTIME_DIR)
+                debug_log("ephemeral local Git runtime directory cleared")
             except FileNotFoundError:
                 pass
-            for path in (Path("/data/index"), Path("/data/snapshots")):
-                try:
-                    if path.is_dir():
-                        shutil.rmtree(path)
-                    else:
-                        path.unlink()
-                except FileNotFoundError:
-                    pass
             self.send_response(HTTPStatus.SEE_OTHER)
             self.send_header("Location", "./?cache-cleared=1")
             self.end_headers()

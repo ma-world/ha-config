@@ -3,15 +3,16 @@
 set -Eeuo pipefail
 
 readonly CONFIG_DIR=/homeassistant
-readonly GIT_METADATA_DIR=/data/git
-readonly INDEX_FILE=/data/index
+readonly GIT_RUNTIME_DIR=/tmp/ha-config-sync-git
+readonly GIT_METADATA_DIR="${GIT_RUNTIME_DIR}/git"
+readonly INDEX_FILE="${GIT_RUNTIME_DIR}/index"
 readonly STATUS_FILE=/data/sync-status.json
 readonly SYNC_DEBUG_LOG=/data/sync-debug.log
 readonly OPTIONS_FILE=/data/options.json
 readonly APP_CONFIG_DIR=/config
 readonly GITIGNORE_FILE="${APP_CONFIG_DIR}/gitignore"
 readonly LEGACY_GITIGNORE_FILE=/data/gitignore
-readonly SNAPSHOT_DIR=/data/snapshots
+readonly SNAPSHOT_DIR="${GIT_RUNTIME_DIR}/snapshots"
 ALL_APP_CONFIGS_DIR=
 
 repository_url="$(bashio::config 'repository_url')"
@@ -142,6 +143,13 @@ fi
 
 ensure_default_ignore_rules
 
+# Local Git objects, index, and snapshots are intentionally ephemeral. They are
+# rebuilt after every add-on start and are kept outside persistent /data so they
+# do not enlarge Home Assistant system backups.
+rm -rf "${GIT_RUNTIME_DIR}"
+mkdir -p "${GIT_RUNTIME_DIR}"
+bashio::log.info "Using ephemeral local Git runtime directory: ${GIT_RUNTIME_DIR}."
+
 askpass_file=''
 web_pid=''
 cleanup() {
@@ -249,7 +257,7 @@ mask_value() {
 log_mount_diagnostics() {
   local path option_slug mount_lines
   debug_log '=== Startup mount diagnostics ==='
-  for path in /homeassistant /config /data /addons; do
+  for path in /homeassistant /config /data /addons /tmp/ha-config-sync-git; do
     if [[ -d "${path}" ]]; then
       debug_log "container directory ${path}: present ($(ls -ld "${path}" 2>/dev/null || true))"
       debug_log "container directory ${path}: entries=$(ls -A "${path}" 2>/dev/null | tr '\n' ',' | sed 's/,$//' || true)"
@@ -279,13 +287,13 @@ log_mount_diagnostics() {
 
   debug_log 'relevant /proc/self/mountinfo entries:'
   if [[ -r /proc/self/mountinfo ]]; then
-    mount_lines="$(grep -E ' /homeassistant | /config | /data | /addons ' /proc/self/mountinfo || true)"
+    mount_lines="$(grep -E ' /homeassistant | /config | /data | /addons | /tmp/ha-config-sync-git ' /proc/self/mountinfo || true)"
     if [[ -n "${mount_lines}" ]]; then
       while IFS= read -r mount_line; do
         debug_log "mountinfo: ${mount_line}"
       done <<< "${mount_lines}"
     else
-      debug_log 'mountinfo: no entries matched /homeassistant, /config, /data, or /addons'
+      debug_log 'mountinfo: no entries matched /homeassistant, /config, /data, /addons, or /tmp/ha-config-sync-git'
     fi
   else
     debug_log 'mountinfo: /proc/self/mountinfo is not readable'

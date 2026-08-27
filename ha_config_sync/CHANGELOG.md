@@ -2,6 +2,11 @@
 
 All notable changes to **HA Config Sync** are documented in this file.
 
+## 5.1.0
+
+- Moved local Git metadata, index, and temporary snapshots from persistent `/data` to ephemeral `/tmp/ha-config-sync-git` so they do not increase Home Assistant system backups.
+- Local Git state is rebuilt automatically after each add-on start.
+
 ## 5.0.0
 
 - Removed the `include_secrets` app option. Secrets inclusion is now controlled solely and explicitly through the user-managed Git ignore file.
