@@ -107,7 +107,7 @@ PAGE = """<!doctype html>
     <p>Inside the add-on container, this same file is mounted at <code>/config/gitignore</code>. This read-only preview shows the exact rules currently applied during synchronization.</p>
     <pre>{rules}</pre>
   </section>
-  <form method="post" action="clear-cache" onsubmit="return confirm('Clear the local Git cache? Unpushed local commits will be discarded. The next sync will download the repository again.');">
+  <form method="post" action="clear-cache" onsubmit="return confirm('Clear the local Git cache and remove legacy persistent Git data? Unpushed local commits will be discarded. The next sync will rebuild local Git data.');">
     <button class="danger-button" type="submit">Clear local Git cache</button>
   </form>
   <section class="logs">
@@ -386,12 +386,24 @@ class Handler(BaseHTTPRequestHandler):
                         debug_log(f"git gc output: {line}")
                 except (OSError, subprocess.TimeoutExpired) as error:
                     debug_log(f"local Git garbage collection failed: {error}")
-            try:
-                import shutil
-                shutil.rmtree(GIT_RUNTIME_DIR)
-                debug_log("ephemeral local Git runtime directory cleared")
-            except FileNotFoundError:
-                pass
+
+            import shutil
+            removed_paths = []
+            for cache_path in (
+                GIT_RUNTIME_DIR,
+                Path("/data/git"),
+                Path("/data/index"),
+                Path("/data/snapshots"),
+            ):
+                try:
+                    if cache_path.is_dir():
+                        shutil.rmtree(cache_path)
+                    else:
+                        cache_path.unlink()
+                    removed_paths.append(str(cache_path))
+                except FileNotFoundError:
+                    pass
+            debug_log("local Git cache cleanup removed: " + (", ".join(removed_paths) or "nothing"))
             self.send_response(HTTPStatus.SEE_OTHER)
             self.send_header("Location", "./?cache-cleared=1")
             self.end_headers()

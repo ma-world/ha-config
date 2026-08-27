@@ -2,6 +2,10 @@
 
 All notable changes to **HA Config Sync** are documented in this file.
 
+## 5.1.1
+
+- Extended Clear local Git cache to remove legacy persistent Git metadata, index, and snapshots from `/data` in addition to the current ephemeral runtime cache.
+
 ## 5.1.0
 
 - Moved local Git metadata, index, and temporary snapshots from persistent `/data` to ephemeral `/tmp/ha-config-sync-git` so they do not increase Home Assistant system backups.
