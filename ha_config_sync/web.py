@@ -5,6 +5,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from datetime import datetime, timezone
 import os
+import re
 import json
 import subprocess
 from urllib.parse import parse_qs, urlparse
@@ -20,7 +21,8 @@ GIT_RUNTIME_DIR = Path("/tmp/ha-config-sync-git")
 GIT_METADATA_DIR = GIT_RUNTIME_DIR / "git"
 ADDON_VERSION = os.getenv("ADDON_VERSION", "unknown")
 PROJECT_URL = "https://github.com/ma-world/ha-config"
-DEFAULT_RULES = """# Runtime and generated Home Assistant data
+# Keep this in exact sync with create_default_gitignore() in run.sh.
+DEFAULT_RULES = """# Home Assistant runtime and generated data
 home-assistant_v2.db*
 *.log
 .storage/*
@@ -45,6 +47,15 @@ esphome/.device-builder.json.lock
 esphome/secrets.yaml
 zigbee2mqtt/database.db*
 zigbee2mqtt/logs/
+
+# When all add-on configurations are included, exclude common sensitive/runtime data
+addon_configs/**/secrets.yaml
+addon_configs/**/home-assistant_v2.db*
+addon_configs/**/*.db*
+addon_configs/**/*.log
+addon_configs/**/.storage/*
+addon_configs/**/auth*
+addon_configs/**/tokens*
 """
 
 PAGE = """<!doctype html>
@@ -173,6 +184,17 @@ def serve_log(handler: BaseHTTPRequestHandler, path: Path, download: bool) -> No
 def html_escape(value: str) -> str:
     return (value.replace("&", "&amp;").replace("<", "&lt;")
                  .replace(">", "&gt;").replace('"', "&quot;"))
+
+
+def render_page(template: str, values: dict[str, str]) -> str:
+    """Fill {name} placeholders in a single pass.
+
+    The template is scanned once, so substituted values (user-managed ignore
+    rules, log output) are never re-scanned for further placeholders, and the
+    literal braces in the inline CSS are left untouched.
+    """
+    pattern = re.compile("|".join(re.escape("{" + key + "}") for key in values))
+    return pattern.sub(lambda match: values[match.group(0)[1:-1]], template)
 
 
 def host_gitignore_path() -> str:
@@ -336,17 +358,19 @@ class Handler(BaseHTTPRequestHandler):
             message = ""
         status = read_status()
         rules, rules_error = read_rules()
-        page = (PAGE.replace("{notice}", message + rules_error)
-                     .replace("{secrets_warning}", secrets_warning(rules))
-                     .replace("{all_app_configs_warning}", all_app_configs_warning())
-                     .replace("{backup_repository_link}", backup_repository_link())
-                     .replace("{rules}", html_escape(rules))
-                     .replace("{host_gitignore_path}", html_escape(host_gitignore_path()))
-                     .replace("{last_check}", html_escape(status["last_check"]))
-                     .replace("{last_commit}", html_escape(status["last_commit"]))
-                     .replace("{sync_log_preview}", html_escape(read_log(SYNC_DEBUG_LOG)))
-                     .replace("{version}", html_escape(ADDON_VERSION))
-                     .replace("{project_url}", PROJECT_URL))
+        page = render_page(PAGE, {
+            "notice": message + rules_error,
+            "secrets_warning": secrets_warning(rules),
+            "all_app_configs_warning": all_app_configs_warning(),
+            "backup_repository_link": backup_repository_link(),
+            "rules": html_escape(rules),
+            "host_gitignore_path": html_escape(host_gitignore_path()),
+            "last_check": html_escape(status["last_check"]),
+            "last_commit": html_escape(status["last_commit"]),
+            "sync_log_preview": html_escape(read_log(SYNC_DEBUG_LOG)),
+            "version": html_escape(ADDON_VERSION),
+            "project_url": PROJECT_URL,
+        })
         self.send_response(HTTPStatus.OK)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(page.encode("utf-8"))))

@@ -349,6 +349,7 @@ verify_private_repository() {
   fi
 
   if ! api_response="$(curl --fail --silent --show-error \
+    --connect-timeout 10 --max-time 30 \
     --header "Accept: application/vnd.github+json" \
     --header "Authorization: Bearer ${github_token}" \
     "https://api.github.com/repos/${repository_slug}")"; then
@@ -524,7 +525,11 @@ sync_configuration() {
   git --git-dir="${GIT_METADATA_DIR}" config user.name "${git_name}"
   git --git-dir="${GIT_METADATA_DIR}" config user.email "${git_email}"
   git --git-dir="${GIT_METADATA_DIR}" config http.version HTTP/1.1
-  debug_log 'Git transport configured: HTTP/1.1'
+  # Abort stalled HTTPS transfers instead of blocking the sync loop forever:
+  # fail once the transfer stays below 1 KiB/s for 60 seconds.
+  git --git-dir="${GIT_METADATA_DIR}" config http.lowSpeedLimit 1024
+  git --git-dir="${GIT_METADATA_DIR}" config http.lowSpeedTime 60
+  debug_log 'Git transport configured: HTTP/1.1; low-speed abort after 60s below 1 KiB/s'
 
   # Fetch all remote references. Fetching a specific branch fails with
   # "couldn't find remote ref" when a newly created private repository has no

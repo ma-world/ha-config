@@ -10,7 +10,7 @@ This is a **public Home Assistant add-on repository**. The add-on backs up Home 
 - **Web UI:** status, active rule preview, logs, cache reset, and repository link
 - **Optional all app configurations:** dynamically discovered when explicitly enabled
 
-The add-on treats `/homeassistant` as a read-only source tree. It does not run Git cleanup, checkout, restore, or reset operations against Home Assistant configuration files.
+The add-on treats `/homeassistant` as a read-only source tree. It is mounted read-only (`homeassistant_config:ro`), together with the optional all-app-configurations share (`all_app_configs:ro`); only the add-on's own configuration folder (`app_config:rw`, holding the Git ignore file) is writable. It does not run Git cleanup, checkout, restore, or reset operations against Home Assistant configuration files.
 
 ## Initial setup
 
@@ -24,13 +24,9 @@ The add-on treats `/homeassistant` as a read-only source tree. It does not run G
 
 4. Create a GitHub fine-grained personal access token with **Contents: Read and write** access to that repository. Enter it as `github_token` in the app configuration.
 5. Set `sync_interval_hours` between 1 and 168 hours. The default is 4.
-6. Set `gitignore_host_path` to the path you use to edit the persistent Git ignore file on the Home Assistant host. The default is:
+6. Start the add-on. It syncs immediately and then repeats at the configured interval.
 
-   ```text
-   /addon_configs/<installation-specific-addon-slug>/gitignore
-   ```
-
-7. Start the add-on. It syncs immediately and then repeats at the configured interval.
+The persistent Git ignore file is created automatically on first start. The Web UI shows its exact host-visible path (usually `/addon_configs/<installation-specific-addon-slug>/gitignore`) for editing with File Editor or Studio Code Server.
 
 If the selected private repository is empty, the add-on initializes its configured branch with an English README linking to HA Config Sync before the first configuration sync.
 
@@ -42,7 +38,7 @@ By default, external add-on configuration folders are not included.
 
 ### Optional: include all app configurations
 
-Set `include_all_app_configs: true` only when you deliberately want to back up every Supervisor-managed app configuration folder. The add-on uses Home Assistant’s official `all_app_configs:rw` map and stores these files under:
+Set `include_all_app_configs: true` only when you deliberately want to back up every Supervisor-managed app configuration folder. The add-on uses Home Assistant’s official `all_app_configs:ro` map (read-only) and stores these files under:
 
 ```text
 addon_configs/

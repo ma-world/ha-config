@@ -2,6 +2,13 @@
 
 All notable changes to **HA Config Sync** are documented in this file.
 
+## 5.2.0
+
+- Git HTTPS transfers now abort after 60 seconds below 1 KiB/s instead of blocking the sync loop indefinitely; the GitHub repository-visibility check uses a 10s connect / 30s total timeout.
+- Home Assistant configuration and the optional all-app-configurations share are now mounted read-only (`homeassistant_config:ro`, `all_app_configs:ro`). Only the add-on's own configuration folder stays writable.
+- Removed the unused `include_dashboards` option. Dashboard storage is controlled through the Git ignore file (`.storage/*` with `!.storage/lovelace*`), as before.
+- The Web UI status page and the sync script now use one identical default Git ignore template. User-managed ignore rules and log output can no longer be misinterpreted as page placeholders.
+
 ## 5.1.1
 
 - Extended Clear local Git cache to remove legacy persistent Git metadata, index, and snapshots from `/data` in addition to the current ephemeral runtime cache.
