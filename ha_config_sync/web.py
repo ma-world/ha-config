@@ -7,6 +7,8 @@ from datetime import datetime, timezone
 import os
 import re
 import json
+import time
+import fcntl
 import subprocess
 from urllib.parse import parse_qs, urlparse
 
@@ -14,6 +16,7 @@ CONFIG_DIR = Path("/homeassistant")
 ADDON_CONFIG_DIR = Path("/config")
 GITIGNORE_FILE = ADDON_CONFIG_DIR / "gitignore"
 STATUS_FILE = Path("/data/sync-status.json")
+SYNC_LOCK_FILE = Path("/data/sync.lock")
 WEB_DEBUG_LOG = Path("/data/web-editor-debug.log")
 SYNC_DEBUG_LOG = Path("/data/sync-debug.log")
 OPTIONS_FILE = Path("/data/options.json")
@@ -197,6 +200,32 @@ def render_page(template: str, values: dict[str, str]) -> str:
     return pattern.sub(lambda match: values[match.group(0)[1:-1]], template)
 
 
+def acquire_sync_lock(deadline_seconds: float = 120.0) -> int | None:
+    """Take the exclusive lock the sync loop in run.sh holds during a run.
+
+    Returns an open file descriptor to release with release_sync_lock(), or
+    None if a sync stayed in progress past the deadline.
+    """
+    fd = os.open(str(SYNC_LOCK_FILE), os.O_CREAT | os.O_RDWR, 0o600)
+    deadline = time.monotonic() + deadline_seconds
+    while True:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return fd
+        except OSError:
+            if time.monotonic() >= deadline:
+                os.close(fd)
+                return None
+            time.sleep(0.5)
+
+
+def release_sync_lock(fd: int) -> None:
+    try:
+        fcntl.flock(fd, fcntl.LOCK_UN)
+    finally:
+        os.close(fd)
+
+
 def host_gitignore_path() -> str:
     """Derive Studio Code's host-visible path from Supervisor mount metadata."""
     try:
@@ -322,7 +351,7 @@ def secrets_warning(rules: str) -> str:
 
 def read_status() -> dict[str, str]:
     try:
-                status = json.loads(STATUS_FILE.read_text(encoding="utf-8"))
+        status = json.loads(STATUS_FILE.read_text(encoding="utf-8"))
     except (FileNotFoundError, ValueError):
         status = {}
     return {
@@ -350,6 +379,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         if "cache-cleared=1" in query:
             message = '<p class="notice">Local Git cache cleared. The next sync will download the repository again.</p>'
+        elif "cache-clear-busy=1" in query:
+            message = '<p class="warning">A configuration sync is currently running. The local Git cache was not cleared; try again once the sync finishes.</p>'
         elif "sync-log-cleared=1" in query:
             message = '<p class="notice">Sync debug log cleared.</p>'
         elif "sync-log-clear-error=1" in query:
@@ -371,11 +402,16 @@ class Handler(BaseHTTPRequestHandler):
             "version": html_escape(ADDON_VERSION),
             "project_url": PROJECT_URL,
         })
+        body = page.encode("utf-8")
         self.send_response(HTTPStatus.OK)
         self.send_header("Content-Type", "text/html; charset=utf-8")
-        self.send_header("Content-Length", str(len(page.encode("utf-8"))))
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Content-Security-Policy",
+                         "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
         self.end_headers()
-        self.wfile.write(page.encode("utf-8"))
+        self.wfile.write(body)
 
     def do_POST(self):
         path = urlparse(self.path).path.rstrip("/")
@@ -395,39 +431,49 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path == "/clear-cache":
             debug_log("local Git cache clear requested")
-            if (GIT_METADATA_DIR / "HEAD").is_file():
-                try:
-                    completed = subprocess.run(
-                        ["git", f"--git-dir={GIT_METADATA_DIR}", "gc", "--prune=now"],
-                        text=True,
-                        stdout=subprocess.PIPE,
-                        stderr=subprocess.STDOUT,
-                        timeout=60,
-                        check=False,
-                    )
-                    debug_log(f"local Git garbage collection exit={completed.returncode}")
-                    for line in completed.stdout.splitlines():
-                        debug_log(f"git gc output: {line}")
-                except (OSError, subprocess.TimeoutExpired) as error:
-                    debug_log(f"local Git garbage collection failed: {error}")
+            lock_fd = acquire_sync_lock()
+            if lock_fd is None:
+                debug_log("local Git cache clear aborted: a sync run holds the lock")
+                self.send_response(HTTPStatus.SEE_OTHER)
+                self.send_header("Location", "./?cache-clear-busy=1")
+                self.end_headers()
+                return
+            try:
+                if (GIT_METADATA_DIR / "HEAD").is_file():
+                    try:
+                        completed = subprocess.run(
+                            ["git", f"--git-dir={GIT_METADATA_DIR}", "gc", "--prune=now"],
+                            text=True,
+                            stdout=subprocess.PIPE,
+                            stderr=subprocess.STDOUT,
+                            timeout=60,
+                            check=False,
+                        )
+                        debug_log(f"local Git garbage collection exit={completed.returncode}")
+                        for line in completed.stdout.splitlines():
+                            debug_log(f"git gc output: {line}")
+                    except (OSError, subprocess.TimeoutExpired) as error:
+                        debug_log(f"local Git garbage collection failed: {error}")
 
-            import shutil
-            removed_paths = []
-            for cache_path in (
-                GIT_RUNTIME_DIR,
-                Path("/data/git"),
-                Path("/data/index"),
-                Path("/data/snapshots"),
-            ):
-                try:
-                    if cache_path.is_dir():
-                        shutil.rmtree(cache_path)
-                    else:
-                        cache_path.unlink()
-                    removed_paths.append(str(cache_path))
-                except FileNotFoundError:
-                    pass
-            debug_log("local Git cache cleanup removed: " + (", ".join(removed_paths) or "nothing"))
+                import shutil
+                removed_paths = []
+                for cache_path in (
+                    GIT_RUNTIME_DIR,
+                    Path("/data/git"),
+                    Path("/data/index"),
+                    Path("/data/snapshots"),
+                ):
+                    try:
+                        if cache_path.is_dir():
+                            shutil.rmtree(cache_path)
+                        else:
+                            cache_path.unlink()
+                        removed_paths.append(str(cache_path))
+                    except FileNotFoundError:
+                        pass
+                debug_log("local Git cache cleanup removed: " + (", ".join(removed_paths) or "nothing"))
+            finally:
+                release_sync_lock(lock_fd)
             self.send_response(HTTPStatus.SEE_OTHER)
             self.send_header("Location", "./?cache-cleared=1")
             self.end_headers()

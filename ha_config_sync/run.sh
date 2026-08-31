@@ -13,6 +13,9 @@ readonly APP_CONFIG_DIR=/config
 readonly GITIGNORE_FILE="${APP_CONFIG_DIR}/gitignore"
 readonly LEGACY_GITIGNORE_FILE=/data/gitignore
 readonly SNAPSHOT_DIR="${GIT_RUNTIME_DIR}/snapshots"
+# Serialises a sync run against the Web UI "Clear local Git cache" action so
+# neither removes Git runtime data while the other is using it.
+readonly SYNC_LOCK_FILE=/data/sync.lock
 ALL_APP_CONFIGS_DIR=
 
 repository_url="$(bashio::config 'repository_url')"
@@ -244,16 +247,6 @@ debug_log() {
   fi
 }
 
-mask_value() {
-  local value="$1"
-  local length=${#value}
-  if (( length <= 8 )); then
-    printf '%s' '[redacted]'
-  else
-    printf '%s…%s' "${value:0:4}" "${value:length-4:4}"
-  fi
-}
-
 log_mount_diagnostics() {
   local path option_slug mount_lines
   debug_log '=== Startup mount diagnostics ==='
@@ -447,16 +440,20 @@ rebuild_index_from_config() {
 }
 
 log_pre_push_analysis() {
-  local analysis_file staged_count total_size path_size object_id indexed_path mode stage
+  local analysis_file sized_file staged_count total_size sized_line
   analysis_file="$(mktemp)"
+  sized_file="$(mktemp)"
 
-  # `ls-files -s` emits: mode object-id stage<TAB>path.  Use the object id
-  # directly; :path lookups do not see this isolated temporary index.
-  GIT_INDEX_FILE="${INDEX_FILE}" git --git-dir="${GIT_METADATA_DIR}" ls-files -s >"${analysis_file}"
+  # `ls-files -s` emits: "mode object-id stage<TAB>path". Resolve every blob
+  # size with a single `cat-file --batch-check` process instead of forking one
+  # `cat-file` per staged path; the object id is echoed back via %(rest).
+  GIT_INDEX_FILE="${INDEX_FILE}" git --git-dir="${GIT_METADATA_DIR}" \
+    -c core.quotePath=false ls-files -s >"${analysis_file}"
   staged_count="$(wc -l < "${analysis_file}" | tr -d ' ')"
-  total_size="$(awk '{print $2}' "${analysis_file}" | while IFS= read -r object_id; do
-    git --git-dir="${GIT_METADATA_DIR}" cat-file -s "${object_id}" 2>/dev/null || printf '0\n'
-  done | awk '{sum += $1} END {print sum + 0}')"
+  awk -F'\t' '{ split($1, meta, " "); print meta[2], $2 }' "${analysis_file}" \
+    | git --git-dir="${GIT_METADATA_DIR}" cat-file --batch-check='%(objectsize) %(rest)' \
+      >"${sized_file}" 2>/dev/null || true
+  total_size="$(awk '$1 ~ /^[0-9]+$/ { sum += $1 } END { print sum + 0 }' "${sized_file}")"
 
   debug_log '=== Pre-push staged content analysis ==='
   debug_log "local commit: ${new_commit}"
@@ -465,15 +462,9 @@ log_pre_push_analysis() {
   debug_log "staged content bytes: ${total_size}"
   debug_log 'largest staged paths (top 20 by Git blob size):'
 
-  while IFS=$'\t' read -r path_size indexed_path; do
-    debug_log "staged path: ${path_size} bytes | ${indexed_path}"
-  done < <(
-    while IFS=$'\t' read -r metadata indexed_path; do
-      object_id="$(printf '%s' "${metadata}" | awk '{print $2}')"
-      path_size="$(git --git-dir="${GIT_METADATA_DIR}" cat-file -s "${object_id}" 2>/dev/null || printf '0')"
-      printf '%s\t%s\n' "${path_size}" "${indexed_path}"
-    done < "${analysis_file}" | sort -rn -k1,1 | head -20
-  )
+  while IFS= read -r sized_line; do
+    debug_log "staged path: ${sized_line%% *} bytes | ${sized_line#* }"
+  done < <(awk '$1 ~ /^[0-9]+$/' "${sized_file}" | sort -rn -k1,1 | head -20)
 
   debug_log 'critical ignore checks:'
   local critical_path
@@ -496,7 +487,7 @@ log_pre_push_analysis() {
     fi
   done
 
-  rm -f "${analysis_file}"
+  rm -f "${analysis_file}" "${sized_file}"
   debug_log '=== End pre-push staged content analysis ==='
 }
 
@@ -592,7 +583,12 @@ log_mount_diagnostics
 interval_seconds=$((sync_interval_hours * 3600))
 bashio::log.info "Sync starts immediately and repeats every ${sync_interval_hours} hour(s)."
 while true; do
-  if ! sync_configuration; then
+  # Hold an exclusive lock for the whole sync so the Web UI "Clear local Git
+  # cache" action cannot delete Git runtime data mid-run.
+  if ! (
+    flock -x 9
+    sync_configuration
+  ) 9>"${SYNC_LOCK_FILE}"; then
     bashio::log.warning 'Configuration sync failed; retrying at the next scheduled interval.'
   fi
   sleep "${interval_seconds}"

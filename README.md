@@ -84,7 +84,7 @@ Open **HA Config Sync → Open Web UI** for:
 
 Local Git metadata, the index, and temporary snapshots are stored ephemerally under `/tmp/ha-config-sync-git` and are rebuilt after each add-on start. They are not persisted in Home Assistant system backups.
 
-**Clear local Git cache** removes the current ephemeral Git runtime data and cleans up legacy persistent Git metadata, index, and snapshot folders from `/data` when they exist. It does not change `/homeassistant` or the remote GitHub repository. Locally created commits that have not been pushed are discarded.
+**Clear local Git cache** removes the current ephemeral Git runtime data and cleans up legacy persistent Git metadata, index, and snapshot folders from `/data` when they exist. It does not change `/homeassistant` or the remote GitHub repository. Locally created commits that have not been pushed are discarded. The action takes the same lock as a sync run: if a sync is in progress it waits, and it reports back without clearing anything if the sync is still running after two minutes.
 
 ## Changelog
 

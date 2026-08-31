@@ -2,6 +2,14 @@
 
 All notable changes to **HA Config Sync** are documented in this file.
 
+## 5.2.1
+
+- The Web UI "Clear local Git cache" action now takes the same lock as a sync run, so it can no longer delete Git runtime data while a sync is in progress; it reports "sync in progress" if the lock is not free within two minutes.
+- Pre-push staged-content analysis resolves all blob sizes with a single `git cat-file --batch-check` pass instead of forking one process per file, which noticeably speeds up syncs on large configurations.
+- Fixed malformed indentation in the Web UI status reader.
+- Web UI status page now sends `Content-Security-Policy`, `X-Content-Type-Options: nosniff`, and `Referrer-Policy: no-referrer`.
+- Removed dead code (`mask_value`) and switched the panel icon to `mdi:source-branch`.
+
 ## 5.2.0
 
 - Git HTTPS transfers now abort after 60 seconds below 1 KiB/s instead of blocking the sync loop indefinitely; the GitHub repository-visibility check uses a 10s connect / 30s total timeout.
