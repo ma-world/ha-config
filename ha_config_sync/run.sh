@@ -16,6 +16,9 @@ readonly SNAPSHOT_DIR="${GIT_RUNTIME_DIR}/snapshots"
 # Serialises a sync run against the Web UI "Clear local Git cache" action so
 # neither removes Git runtime data while the other is using it.
 readonly SYNC_LOCK_FILE=/data/sync.lock
+# The Web UI "Sync now" button creates this file to trigger an immediate run
+# instead of waiting for the next scheduled interval.
+readonly SYNC_REQUEST_FILE=/data/sync-now.request
 ALL_APP_CONFIGS_DIR=
 
 repository_url="$(bashio::config 'repository_url')"
@@ -576,12 +579,31 @@ sync_configuration() {
   bashio::log.info 'Configuration was committed and pushed successfully.'
 }
 
+# Sleep until the next scheduled run, but return early as soon as the Web UI
+# "Sync now" button has created the request file.
+wait_for_next_run() {
+  local waited=0
+  while (( waited < interval_seconds )); do
+    if [[ -e "${SYNC_REQUEST_FILE}" ]]; then
+      rm -f "${SYNC_REQUEST_FILE}"
+      bashio::log.info 'Manual sync requested from the Web UI; starting now.'
+      return 0
+    fi
+    sleep 5
+    waited=$((waited + 5))
+  done
+}
+
 python3 /web.py &
 web_pid=$!
 
+# Drop a stale request left by a previous container so it does not force an
+# extra run before the first scheduled interval.
+rm -f "${SYNC_REQUEST_FILE}"
+
 log_mount_diagnostics
 interval_seconds=$((sync_interval_hours * 3600))
-bashio::log.info "Sync starts immediately and repeats every ${sync_interval_hours} hour(s)."
+bashio::log.info "Sync starts immediately and repeats every ${sync_interval_hours} hour(s). Use the Web UI \"Sync now\" button to run on demand."
 while true; do
   # Hold an exclusive lock for the whole sync so the Web UI "Clear local Git
   # cache" action cannot delete Git runtime data mid-run.
@@ -591,5 +613,5 @@ while true; do
   ) 9>"${SYNC_LOCK_FILE}"; then
     bashio::log.warning 'Configuration sync failed; retrying at the next scheduled interval.'
   fi
-  sleep "${interval_seconds}"
+  wait_for_next_run
 done

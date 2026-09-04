@@ -2,6 +2,10 @@
 
 All notable changes to **HA Config Sync** are documented in this file.
 
+## 5.3.0
+
+- Added a green **Sync now** button to the Web UI status page, next to the backup repository link. It requests an immediate configuration sync and push, independent of the scheduled interval; the run starts within a few seconds and still takes the normal sync lock.
+
 ## 5.2.1
 
 - The Web UI "Clear local Git cache" action now takes the same lock as a sync run, so it can no longer delete Git runtime data while a sync is in progress; it reports "sync in progress" if the lock is not free within two minutes.

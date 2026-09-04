@@ -1,7 +1,7 @@
 name: HA Config Sync
-version: "5.2.1"
+version: "5.3.0"
 slug: ha_config_sync
-description: Backs up Home Assistant configuration to Git. Open Web UI for status, active rule preview, logs, cache reset, and the repository link.
+description: Backs up Home Assistant configuration to Git. Open Web UI for status, on-demand sync, active rule preview, logs, cache reset, and the repository link.
 url: https://github.com/ma-world/ha-config
 arch:
   - aarch64

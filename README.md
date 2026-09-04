@@ -75,6 +75,7 @@ On startup, the add-on safely appends missing ESPHome and app-configuration safe
 Open **HA Config Sync → Open Web UI** for:
 
 - last sync check and last commit time,
+- **Sync now** – trigger an immediate sync and push instead of waiting for the scheduled interval,
 - active Git ignore rule preview,
 - link to the private backup repository,
 - sync log preview and download (including staged-content analysis and full Git push errors when a push fails),

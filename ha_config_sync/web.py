@@ -17,6 +17,7 @@ ADDON_CONFIG_DIR = Path("/config")
 GITIGNORE_FILE = ADDON_CONFIG_DIR / "gitignore"
 STATUS_FILE = Path("/data/sync-status.json")
 SYNC_LOCK_FILE = Path("/data/sync.lock")
+SYNC_REQUEST_FILE = Path("/data/sync-now.request")
 WEB_DEBUG_LOG = Path("/data/web-editor-debug.log")
 SYNC_DEBUG_LOG = Path("/data/sync-debug.log")
 OPTIONS_FILE = Path("/data/options.json")
@@ -77,9 +78,14 @@ PAGE = """<!doctype html>
     .metadata { color: #5e6b76; font-size: .9rem; white-space: nowrap; }
     a { color: #0288d1; }
     p { line-height: 1.5; }
-    .repository-link { display: inline-block; margin: 0 0 16px; padding: 9px 14px; border-radius: 5px; background: #37474f; color: #fff; font-weight: 700; text-decoration: none; }
+    .repository-link { display: inline-block; padding: 9px 14px; border-radius: 5px; background: #37474f; color: #fff; font-weight: 700; text-decoration: none; }
     .repository-link:hover { background: #455a64; }
+    .top-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 16px; }
+    .top-actions form { margin: 0; }
+    .top-actions button { margin: 0; }
     button { margin-top: 16px; margin-right: 8px; padding: 10px 18px; border: 0; border-radius: 5px; background: #03a9f4; color: #fff; font-weight: 700; cursor: pointer; }
+    .sync-button { background: #2e7d32; color: #fff; }
+    .sync-button:hover { background: #1b5e20; }
     .danger-button { background: #c62828; }
     .danger-button:hover { background: #b71c1c; }
     .notice { padding: 10px 12px; border-radius: 6px; background: #d9f5e5; color: #095a31; }
@@ -95,7 +101,7 @@ PAGE = """<!doctype html>
     .status-label { display: block; font-size: .85rem; color: #5e6b76; }
     .status-value { display: block; margin-top: 4px; font-weight: 700; }
     code { background: #e8ebef; padding: 2px 4px; border-radius: 3px; }
-    @media (prefers-color-scheme: dark) { body { background: #101418; color: #ecf1f5; } section { background: #20262c; } textarea { background: #151a1f; color: #ecf1f5; } .notice { background: #153d29; color: #bff5d3; } .warning { background: #4a3612; color: #ffe2a3; } .error { background: #4a1717; color: #ffb8b8; } .logs { border-color: #48535e; } .log-link { background: #455a64; color: #fff; } .log-link:hover { background: #546e7a; } .status-item { border-color: #48535e; } .status-label, .metadata { color: #b5c0c9; } a { color: #4fc3f7; } .repository-link { background: #455a64; color: #fff; } .repository-link:hover { background: #546e7a; } .danger-button { background: #c62828; } .danger-button:hover { background: #b71c1c; } code { background: #343d46; } }
+    @media (prefers-color-scheme: dark) { body { background: #101418; color: #ecf1f5; } section { background: #20262c; } textarea { background: #151a1f; color: #ecf1f5; } .notice { background: #153d29; color: #bff5d3; } .warning { background: #4a3612; color: #ffe2a3; } .error { background: #4a1717; color: #ffb8b8; } .logs { border-color: #48535e; } .log-link { background: #455a64; color: #fff; } .log-link:hover { background: #546e7a; } .status-item { border-color: #48535e; } .status-label, .metadata { color: #b5c0c9; } a { color: #4fc3f7; } .repository-link { background: #455a64; color: #fff; } .repository-link:hover { background: #546e7a; } .danger-button { background: #c62828; } .danger-button:hover { background: #b71c1c; } .sync-button { background: #2e7d32; color: #fff; } .sync-button:hover { background: #1b5e20; } code { background: #343d46; } }
   </style>
 </head>
 <body>
@@ -109,7 +115,12 @@ PAGE = """<!doctype html>
     <div class="status-item"><span class="status-label">Last check</span><span class="status-value">{last_check}</span></div>
     <div class="status-item"><span class="status-label">Last commit with changes</span><span class="status-value">{last_commit}</span></div>
   </div>
-  {backup_repository_link}
+  <div class="top-actions">
+    {backup_repository_link}
+    <form method="post" action="sync-now">
+      <button class="sync-button" type="submit">Sync now</button>
+    </form>
+  </div>
   <p>Home Assistant configuration source: <code>/homeassistant</code>. Git metadata and diagnostics: <code>/data</code>.</p>
   {secrets_warning}
   {all_app_configs_warning}
@@ -377,7 +388,11 @@ class Handler(BaseHTTPRequestHandler):
         if path != "/":
             self.send_error(HTTPStatus.NOT_FOUND)
             return
-        if "cache-cleared=1" in query:
+        if "sync-requested=1" in query:
+            message = '<p class="notice">Manual sync requested. It starts within a few seconds and the status above updates once it finishes.</p>'
+        elif "sync-request-error=1" in query:
+            message = '<p class="error">Could not request a manual sync.</p>'
+        elif "cache-cleared=1" in query:
             message = '<p class="notice">Local Git cache cleared. The next sync will download the repository again.</p>'
         elif "cache-clear-busy=1" in query:
             message = '<p class="warning">A configuration sync is currently running. The local Git cache was not cleared; try again once the sync finishes.</p>'
@@ -415,6 +430,19 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = urlparse(self.path).path.rstrip("/")
+        if path == "/sync-now":
+            try:
+                SYNC_REQUEST_FILE.write_text("", encoding="utf-8")
+                SYNC_REQUEST_FILE.chmod(0o600)
+                debug_log("manual sync requested from Web UI")
+                location = "./?sync-requested=1"
+            except OSError as error:
+                debug_log(f"manual sync request failed: {error}")
+                location = "./?sync-request-error=1"
+            self.send_response(HTTPStatus.SEE_OTHER)
+            self.send_header("Location", location)
+            self.end_headers()
+            return
         if path == "/clear-sync-log":
             try:
                 SYNC_DEBUG_LOG.write_text("", encoding="utf-8")
