@@ -2,6 +2,10 @@
 
 All notable changes to **HA Config Sync** are documented in this file.
 
+## 5.3.2
+
+- All Web UI buttons and link-buttons now share the exact padding of the "Open private backup repository" link, so every control in a row is the same height; the "Clear sync debug log" button no longer sits larger and offset from the log links beside it.
+
 ## 5.3.1
 
 - Web UI buttons now use the same font family and size as the "Open private backup repository" link instead of the browser's default control font.

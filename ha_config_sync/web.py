@@ -83,7 +83,7 @@ PAGE = """<!doctype html>
     .top-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 16px; }
     .top-actions form { margin: 0; }
     .top-actions button { margin: 0; }
-    button { margin-top: 16px; margin-right: 8px; padding: 10px 18px; border: 0; border-radius: 5px; background: #03a9f4; color: #fff; font-family: inherit; font-size: inherit; line-height: inherit; font-weight: 700; cursor: pointer; }
+    button { margin-top: 16px; margin-right: 8px; padding: 9px 14px; border: 0; border-radius: 5px; background: #03a9f4; color: #fff; font-family: inherit; font-size: inherit; line-height: inherit; font-weight: 700; cursor: pointer; }
     .sync-button { background: #2e7d32; color: #fff; }
     .sync-button:hover { background: #1b5e20; }
     .danger-button { background: #c62828; }
@@ -92,8 +92,10 @@ PAGE = """<!doctype html>
     .warning { padding: 10px 12px; border-radius: 6px; background: #fff1c2; color: #6a4600; line-height: 1.5; }
     .error { padding: 10px 12px; border-radius: 6px; background: #ffd9d9; color: #7a0000; line-height: 1.5; }
     .logs { margin-top: 28px; padding-top: 20px; border-top: 1px solid #c7cdd4; }
-    .log-links { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
-    .log-link { display: inline-block; padding: 8px 12px; border-radius: 5px; background: #37474f; color: #fff; font-weight: 700; text-decoration: none; }
+    .log-links { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 12px; }
+    .log-links form { margin: 0; }
+    .log-links button { margin: 0; }
+    .log-link { display: inline-block; padding: 9px 14px; border-radius: 5px; background: #37474f; color: #fff; font-weight: 700; text-decoration: none; }
     .log-link:hover { background: #455a64; }
     pre { max-height: 22em; overflow: auto; padding: 12px; border: 1px solid #89939e; border-radius: 6px; background: #151a1f; color: #ecf1f5; white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; }
     .status { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; margin: 16px 0; }
