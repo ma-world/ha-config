@@ -83,7 +83,7 @@ PAGE = """<!doctype html>
     .top-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 16px; }
     .top-actions form { margin: 0; }
     .top-actions button { margin: 0; }
-    button { margin-top: 16px; margin-right: 8px; padding: 10px 18px; border: 0; border-radius: 5px; background: #03a9f4; color: #fff; font-weight: 700; cursor: pointer; }
+    button { margin-top: 16px; margin-right: 8px; padding: 10px 18px; border: 0; border-radius: 5px; background: #03a9f4; color: #fff; font-family: inherit; font-size: inherit; line-height: inherit; font-weight: 700; cursor: pointer; }
     .sync-button { background: #2e7d32; color: #fff; }
     .sync-button:hover { background: #1b5e20; }
     .danger-button { background: #c62828; }
