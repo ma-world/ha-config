@@ -87,6 +87,11 @@ Local Git metadata, the index, and temporary snapshots are stored ephemerally un
 
 **Clear local Git cache** removes the current ephemeral Git runtime data and cleans up legacy persistent Git metadata, index, and snapshot folders from `/data` when they exist. It does not change `/homeassistant` or the remote GitHub repository. Locally created commits that have not been pushed are discarded. The action takes the same lock as a sync run: if a sync is in progress it waits, and it reports back without clearing anything if the sync is still running after two minutes.
 
+## License
+
+[PolyForm Noncommercial 1.0.0](LICENSE) – free for noncommercial use.
+Commercial use requires prior written permission; please ask via a GitHub issue.
+
 ## Changelog
 
 Home Assistant displays the release notes from [`ha_config_sync/CHANGELOG.md`](ha_config_sync/CHANGELOG.md) whenever an add-on update is available.
