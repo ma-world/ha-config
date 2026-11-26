@@ -89,8 +89,7 @@ Local Git metadata, the index, and temporary snapshots are stored ephemerally un
 
 ## License
 
-[PolyForm Noncommercial 1.0.0](LICENSE) – free for noncommercial use.
-Commercial use requires prior written permission; please ask via a GitHub issue.
+MIT — see [LICENSE](LICENSE).
 
 ## Changelog
 
